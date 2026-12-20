@@ -1,69 +1,179 @@
-import Image from "next/image";
 
-export default function Home() {
+"use client";
+
+import { useEffect, useState } from "react";
+import { BookOpen, Layers, Users, Wallet } from "lucide-react";
+
+import Sidebar from "@/components/Sidebar";
+import Header from "@/components/Header";
+import StatsCard from "@/components/Statescard";
+import BooksTable from "@/components/BooksTable";
+import BookForm from "@/components/Bookform";
+
+import {
+  getLivres,
+  createLivre,
+  updateLivre,
+  deleteLivre,
+  type Livre,
+} from "@/lib/api";
+
+type BookData = {
+  titre: string;
+  auteur: string;
+  prix: number;
+  quantite: number;
+};
+
+export default function Dashboard() {
+  const [livres, setLivres] = useState<Livre[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [editingLivre, setEditingLivre] = useState<Livre | null>(null);
+
+  async function loadLivres() {
+    try {
+      setError("");
+      const data = await getLivres();
+      setLivres(data);
+    } catch {
+      setError("Unable to connect to the server.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadLivres();
+  }, []);
+
+  async function handleSubmit(data: BookData) {
+    if (editingLivre) {
+      await updateLivre(editingLivre.id, data);
+    } else {
+      await createLivre(data);
+    }
+
+    setShowForm(false);
+    setEditingLivre(null);
+    await loadLivres();
+  }
+
+  async function handleDelete(id: number) {
+    if (!window.confirm("Are you sure you want to delete this book?")) {
+      return;
+    }
+
+    try {
+      await deleteLivre(id);
+      await loadLivres();
+    } catch {
+      setError("Unable to delete this book.");
+    }
+  }
+
+  function openAddForm() {
+    setEditingLivre(null);
+    setShowForm(true);
+  }
+
+  function openEditForm(livre: Livre) {
+    setEditingLivre(livre);
+    setShowForm(true);
+  }
+
+  function closeForm() {
+    setShowForm(false);
+    setEditingLivre(null);
+  }
+
+  const totalCopies = livres.reduce(
+    (total, livre) => total + livre.quantite,
+    0
+  );
+
+  const totalAuthors = new Set(
+    livres.map((livre) => livre.auteur.toLowerCase().trim())
+  ).size;
+
+  const inventoryValue = livres.reduce(
+    (total, livre) => total + Number(livre.prix) * livre.quantite,
+    0
+  );
+
+  const stats = [
+    { title: "Total books", value: livres.length, icon: BookOpen },
+    { title: "Total copies", value: totalCopies, icon: Layers },
+    { title: "Total authors", value: totalAuthors, icon: Users },
+    { title: "Inventory value (DH)", value: Math.round(inventoryValue), icon: Wallet },
+  ];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="flex min-h-screen bg-[#f7f6f2]">
+      <Sidebar />
+
+      <main className="min-w-0 flex-1">
+        <Header />
+
+        <div className="space-y-8 p-8">
+          <section className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-sm text-[#85877f]">Overview</p>
+              <h1 className="mt-1 text-2xl font-semibold text-[#252820]">
+                Library overview
+              </h1>
+            </div>
+
+            <button
+              onClick={openAddForm}
+              className="rounded-lg bg-[#68745b] px-4 py-2.5 text-sm font-medium text-white"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+              + Add new book
+            </button>
+          </section>
+
+          {error && (
+            <p className="rounded-lg bg-red-50 p-4 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+
+          <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {stats.map((stat) => (
+              <StatsCard
+                key={stat.title}
+                title={stat.title}
+                value={stat.value}
+                icon={stat.icon}
+              />
+            ))}
+          </section>
+
+          {loading ? (
+            <div className="rounded-xl border border-[#e9e8e2] bg-white p-12 text-center text-sm text-[#85877f]">
+              Loading books...
+            </div>
+          ) : (
+            <BooksTable
+              livres={livres}
+              onAdd={openAddForm}
+              onEdit={openEditForm}
+              onDelete={handleDelete}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          )}
         </div>
       </main>
+
+      {showForm && (
+        <BookForm
+          livre={editingLivre}
+          onClose={closeForm}
+          onSubmit={handleSubmit}
+        />
+      )}
     </div>
   );
 }
+
+
