@@ -1,210 +1,179 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
+import { BookOpen, Layers, Users, Wallet } from "lucide-react";
+
+import Sidebar from "@/components/Sidebar";
+import Header from "@/components/Header";
+import StatsCard from "@/components/Statescard";
+import BooksTable from "@/components/BooksTable";
+import BookForm from "@/components/Bookform";
+
 import {
   getLivres,
   createLivre,
   updateLivre,
   deleteLivre,
-  Livre,
+  type Livre,
 } from "@/lib/api";
 
-const initialForm = {
-  titre: "",
-  auteur: "",
-  prix: "",
-  quantite: "",
+type BookData = {
+  titre: string;
+  auteur: string;
+  prix: number;
+  quantite: number;
 };
 
-export default function Home() {
+export default function Dashboard() {
   const [livres, setLivres] = useState<Livre[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [form, setForm] = useState(initialForm);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [editingLivre, setEditingLivre] = useState<Livre | null>(null);
 
   async function loadLivres() {
     try {
-      setLivres(await getLivres());
+      setError("");
+      const data = await getLivres();
+      setLivres(data);
     } catch {
-      setError("Impossible de charger les livres.");
+      setError("Unable to connect to the server.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadLivres();
   }, []);
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError("");
-
-    const data = {
-      titre: form.titre,
-      auteur: form.auteur,
-      prix: Number(form.prix),
-      quantite: Number(form.quantite),
-    };
-
-    try {
-      if (editingId !== null) {
-        await updateLivre(editingId, data);
-      } else {
-        await createLivre(data);
-      }
-
-      setForm(initialForm);
-      setEditingId(null);
-      await loadLivres();
-    } catch {
-      setError("Une erreur est survenue. Vérifiez les données.");
+  async function handleSubmit(data: BookData) {
+    if (editingLivre) {
+      await updateLivre(editingLivre.id, data);
+    } else {
+      await createLivre(data);
     }
-  }
 
-  function handleEdit(livre: Livre) {
-    setEditingId(livre.id);
-    setForm({
-      titre: livre.titre,
-      auteur: livre.auteur,
-      prix: String(livre.prix),
-      quantite: String(livre.quantite),
-    });
+    setShowForm(false);
+    setEditingLivre(null);
+    await loadLivres();
   }
 
   async function handleDelete(id: number) {
-    if (!confirm("Voulez-vous vraiment supprimer ce livre ?")) return;
+    if (!window.confirm("Are you sure you want to delete this book?")) {
+      return;
+    }
 
     try {
       await deleteLivre(id);
       await loadLivres();
     } catch {
-      setError("Impossible de supprimer le livre.");
+      setError("Unable to delete this book.");
     }
   }
 
+  function openAddForm() {
+    setEditingLivre(null);
+    setShowForm(true);
+  }
+
+  function openEditForm(livre: Livre) {
+    setEditingLivre(livre);
+    setShowForm(true);
+  }
+
+  function closeForm() {
+    setShowForm(false);
+    setEditingLivre(null);
+  }
+
+  const totalCopies = livres.reduce(
+    (total, livre) => total + livre.quantite,
+    0
+  );
+
+  const totalAuthors = new Set(
+    livres.map((livre) => livre.auteur.toLowerCase().trim())
+  ).size;
+
+  const inventoryValue = livres.reduce(
+    (total, livre) => total + Number(livre.prix) * livre.quantite,
+    0
+  );
+
+  const stats = [
+    { title: "Total books", value: livres.length, icon: BookOpen },
+    { title: "Total copies", value: totalCopies, icon: Layers },
+    { title: "Total authors", value: totalAuthors, icon: Users },
+    { title: "Inventory value (DH)", value: Math.round(inventoryValue), icon: Wallet },
+  ];
+
   return (
-    <main className="min-h-screen bg-stone-100 p-8 text-stone-900">
-      <h1 className="text-3xl font-bold">BiblioDesk</h1>
-      <p className="mb-8 text-stone-500">Gestion de votre bibliothèque</p>
+    <div className="flex min-h-screen bg-[#f7f6f2]">
+      <Sidebar />
 
-      {error && <p className="mb-4 text-red-600">{error}</p>}
+      <main className="min-w-0 flex-1">
+        <Header />
 
-      <section className="mb-8 rounded-xl bg-white p-6 shadow-sm">
-        <h2 className="mb-4 text-xl font-semibold">
-          {editingId !== null ? "Modifier un livre" : "Ajouter un livre"}
-        </h2>
+        <div className="space-y-8 p-8">
+          <section className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-sm text-[#85877f]">Overview</p>
+              <h1 className="mt-1 text-2xl font-semibold text-[#252820]">
+                Library overview
+              </h1>
+            </div>
 
-        <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
-          <input
-            required
-            placeholder="Titre"
-            className="rounded-lg border p-3"
-            value={form.titre}
-            onChange={(e) => setForm({ ...form, titre: e.target.value })}
-          />
-          <input
-            required
-            placeholder="Auteur"
-            className="rounded-lg border p-3"
-            value={form.auteur}
-            onChange={(e) => setForm({ ...form, auteur: e.target.value })}
-          />
-          <input
-            required
-            type="number"
-            min="0"
-            step="0.01"
-            placeholder="Prix (DH)"
-            className="rounded-lg border p-3"
-            value={form.prix}
-            onChange={(e) => setForm({ ...form, prix: e.target.value })}
-          />
-          <input
-            required
-            type="number"
-            min="0"
-            step="1"
-            placeholder="Quantité"
-            className="rounded-lg border p-3"
-            value={form.quantite}
-            onChange={(e) => setForm({ ...form, quantite: e.target.value })}
-          />
-
-          <div className="flex gap-3 sm:col-span-2">
             <button
-              type="submit"
-              className="rounded-lg bg-stone-900 px-5 py-3 text-white hover:bg-stone-700"
+              onClick={openAddForm}
+              className="rounded-lg bg-[#68745b] px-4 py-2.5 text-sm font-medium text-white"
             >
-              {editingId !== null ? "Enregistrer" : "Ajouter le livre"}
+              + Add new book
             </button>
+          </section>
 
-            {editingId !== null && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingId(null);
-                  setForm(initialForm);
-                }}
-                className="rounded-lg border px-5 py-3"
-              >
-                Annuler
-              </button>
-            )}
-          </div>
-        </form>
-      </section>
+          {error && (
+            <p className="rounded-lg bg-red-50 p-4 text-sm text-red-700">
+              {error}
+            </p>
+          )}
 
-      <section className="overflow-hidden rounded-xl bg-white shadow-sm">
-        <div className="border-b p-6">
-          <h2 className="text-xl font-semibold">Liste des livres</h2>
-          <p className="text-sm text-stone-500">{livres.length} livre(s)</p>
+          <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {stats.map((stat) => (
+              <StatsCard
+                key={stat.title}
+                title={stat.title}
+                value={stat.value}
+                icon={stat.icon}
+              />
+            ))}
+          </section>
+
+          {loading ? (
+            <div className="rounded-xl border border-[#e9e8e2] bg-white p-12 text-center text-sm text-[#85877f]">
+              Loading books...
+            </div>
+          ) : (
+            <BooksTable
+              livres={livres}
+              onAdd={openAddForm}
+              onEdit={openEditForm}
+              onDelete={handleDelete}
+            />
+          )}
         </div>
+      </main>
 
-        {loading ? (
-          <p className="p-6">Chargement...</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="bg-stone-50 text-sm text-stone-500">
-                <tr>
-                  <th className="p-4">Titre</th>
-                  <th className="p-4">Auteur</th>
-                  <th className="p-4">Prix</th>
-                  <th className="p-4">Quantité</th>
-                  <th className="p-4">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {livres.map((livre) => (
-                  <tr key={livre.id} className="border-t">
-                    <td className="p-4 font-medium">{livre.titre}</td>
-                    <td className="p-4">{livre.auteur}</td>
-                    <td className="p-4">{livre.prix} DH</td>
-                    <td className="p-4">{livre.quantite}</td>
-                    <td className="flex gap-2 p-4">
-                      <button
-                        onClick={() => handleEdit(livre)}
-                        className="text-blue-700 hover:underline"
-                      >
-                        Modifier
-                      </button>
-                      <button
-                        onClick={() => handleDelete(livre.id)}
-                        className="text-red-600 hover:underline"
-                      >
-                        Supprimer
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-    </main>
+      {showForm && (
+        <BookForm
+          livre={editingLivre}
+          onClose={closeForm}
+          onSubmit={handleSubmit}
+        />
+      )}
+    </div>
   );
 }
+
+
